@@ -1,0 +1,99 @@
+name: Minecraft Server 1.12.2
+
+on:
+  workflow_dispatch:
+    inputs:
+      durasi_menit:
+        description: 'Server jalan berapa menit? (maks 350, batas keras GitHub Actions 6 jam)'
+        required: false
+        default: '350'
+
+concurrency:
+  group: mc-server
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+
+    steps:
+      - name: Checkout repo (ambil world dari sesi sebelumnya)
+        uses: actions/checkout@v4
+
+      - name: Setup Java 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Download server jar 1.12.2 (resmi dari Mojang)
+        run: |
+          curl -s https://launchermeta.mojang.com/mc/game/version_manifest.json -o manifest.json
+          VERSION_URL=$(jq -r '.versions[] | select(.id=="1.12.2") | .url' manifest.json)
+          curl -s "$VERSION_URL" -o version.json
+          SERVER_URL=$(jq -r '.downloads.server.url' version.json)
+          curl -o server.jar "$SERVER_URL"
+          echo "Server jar siap."
+
+      - name: Pastikan RCON aktif di server.properties
+        env:
+          RCON_PASSWORD: ${{ secrets.RCON_PASSWORD }}
+        run: |
+          touch server.properties
+
+          set_prop() {
+            key="$1"
+            value="$2"
+            if grep -q "^${key}=" server.properties; then
+              sed -i "s|^${key}=.*|${key}=${value}|" server.properties
+            else
+              echo "${key}=${value}" >> server.properties
+            fi
+          }
+
+          set_prop "enable-rcon" "true"
+          set_prop "rcon.port" "25575"
+          set_prop "rcon.password" "${RCON_PASSWORD}"
+          set_prop "broadcast-rcon-to-ops" "true"
+
+          echo "RCON diaktifkan di server.properties (password disembunyikan dari log)."
+
+      - name: Download playit agent (buat tunnel/alamat publik)
+        run: |
+          curl -L -o playit https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-amd64
+          chmod +x playit
+
+      - name: Setup secret key playit
+        run: |
+          mkdir -p "$HOME/.config/playit_gg"
+          echo "${{ secrets.PLAYIT_SECRET }}" > "$HOME/.config/playit_gg/playit.toml"
+
+      - name: Jalankan tunnel playit di background
+        run: |
+          nohup ./playit --secret-path "$HOME/.config/playit_gg/playit.toml" --socket-path "$HOME/.config/playit_gg/playitd.sock" > playit.log 2>&1 &
+          sleep 8
+          echo "=== Log playit (cek alamat/status tunnel di sini) ==="
+          cat playit.log
+          echo ""
+          echo "=== PENTING: tambahkan tunnel kedua di dashboard playit.gg ==="
+          echo "Port lokal 25575 (RCON) -> biar bisa kirim command dari HP tanpa SSH."
+
+      - name: Jalankan server Minecraft
+        env:
+          RUNTIME_MINUTES: ${{ github.event.inputs.durasi_menit }}
+        run: |
+          chmod +x scripts/start-server.sh
+          ./scripts/start-server.sh
+
+      - name: Simpan world & data server ke repo
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f world world_nether world_the_end banned-players.json banned-ips.json ops.json whitelist.json usercache.json 2>/dev/null || true
+          git commit -m "Auto-save world setelah sesi server" || echo "Tidak ada perubahan untuk disimpan"
+          git push
