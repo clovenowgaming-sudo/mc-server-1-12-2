@@ -2,6 +2,11 @@ name: Minecraft Server 1.12.2
 
 on:
   workflow_dispatch:
+    inputs:
+      durasi_menit:
+        description: 'Server jalan berapa menit? (maks 350, batas keras GitHub Actions 6 jam)'
+        required: false
+        default: '350'
 
 concurrency:
   group: mc-server
@@ -52,6 +57,8 @@ jobs:
           cat playit.log
 
       - name: Jalankan server Minecraft
+        env:
+          RUNTIME_MINUTES: ${{ github.event.inputs.durasi_menit }}
         run: |
           chmod +x scripts/start-server.sh
           ./scripts/start-server.sh
