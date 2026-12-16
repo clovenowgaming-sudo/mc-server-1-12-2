@@ -39,6 +39,29 @@ jobs:
           curl -o server.jar "$SERVER_URL"
           echo "Server jar siap."
 
+      - name: Pastikan RCON aktif di server.properties
+        env:
+          RCON_PASSWORD: ${{ secrets.RCON_PASSWORD }}
+        run: |
+          touch server.properties
+
+          set_prop() {
+            key="$1"
+            value="$2"
+            if grep -q "^${key}=" server.properties; then
+              sed -i "s|^${key}=.*|${key}=${value}|" server.properties
+            else
+              echo "${key}=${value}" >> server.properties
+            fi
+          }
+
+          set_prop "enable-rcon" "true"
+          set_prop "rcon.port" "25575"
+          set_prop "rcon.password" "${RCON_PASSWORD}"
+          set_prop "broadcast-rcon-to-ops" "true"
+
+          echo "RCON diaktifkan di server.properties (password disembunyikan dari log)."
+
       - name: Download playit agent (buat tunnel/alamat publik)
         run: |
           curl -L -o playit https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-amd64
@@ -55,6 +78,9 @@ jobs:
           sleep 8
           echo "=== Log playit (cek alamat/status tunnel di sini) ==="
           cat playit.log
+          echo ""
+          echo "=== PENTING: tambahkan tunnel kedua di dashboard playit.gg ==="
+          echo "Port lokal 25575 (RCON) -> biar bisa kirim command dari HP tanpa SSH."
 
       - name: Jalankan server Minecraft
         env:
