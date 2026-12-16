@@ -1,0 +1,9 @@
+server.jar
+manifest.json
+version.json
+playit
+playit.log
+nohup.out
+logs/
+*.log
+server_input
