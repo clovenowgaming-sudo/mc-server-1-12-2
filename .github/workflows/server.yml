@@ -3,7 +3,6 @@ name: Minecraft Server 1.12.2
 on:
   workflow_dispatch:
 
-# Cegah dua sesi server jalan bareng (bakal rebutan world)
 concurrency:
   group: mc-server
   cancel-in-progress: false
@@ -14,8 +13,6 @@ permissions:
 jobs:
   server:
     runs-on: ubuntu-latest
-    # GitHub Actions max 6 jam per job, kita stop manual di 5 jam 45 menit
-    # biar sempat save world sebelum runner dimatikan paksa
     timeout-minutes: 355
 
     steps:
@@ -49,7 +46,7 @@ jobs:
 
       - name: Jalankan tunnel playit di background
         run: |
-          nohup ./playit > playit.log 2>&1 &
+          nohup ./playit --secret-path "$HOME/.config/playit_gg/playit.toml" --socket-path "$HOME/.config/playit_gg/playitd.sock" > playit.log 2>&1 &
           sleep 8
           echo "=== Log playit (cek alamat/status tunnel di sini) ==="
           cat playit.log
